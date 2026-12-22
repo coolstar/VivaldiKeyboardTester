@@ -15,12 +15,39 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="kbdefaults.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="kbengine.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="kbhid.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="kbmatrix.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="LayoutTests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="VivaldiKeyboardTester.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="keyboard.h">
+    <ClInclude Include="kbdefaults.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kbengine.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kbhid.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kbmatrix.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="LayoutTests.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
