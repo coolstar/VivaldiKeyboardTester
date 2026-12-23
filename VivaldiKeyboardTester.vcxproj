@@ -139,10 +139,19 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="kbdefaults.c" />
+    <ClCompile Include="kbengine.c" />
+    <ClCompile Include="kbhid.c" />
+    <ClCompile Include="kbmatrix.c" />
+    <ClCompile Include="LayoutTests.cpp" />
     <ClCompile Include="VivaldiKeyboardTester.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="keyboard.h" />
+    <ClInclude Include="kbdefaults.h" />
+    <ClInclude Include="kbengine.h" />
+    <ClInclude Include="kbhid.h" />
+    <ClInclude Include="kbmatrix.h" />
+    <ClInclude Include="LayoutTests.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
