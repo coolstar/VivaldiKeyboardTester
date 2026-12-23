@@ -1034,8 +1034,160 @@ static void TestDetection() {
         row[2].MakeCode == VIVALDI_FULLSCREEN && row[2].Flags == KEY_E0 && row[3].MakeCode == 0 ? " ok" : " wrong"), "3 ok");
 }
 
+//Fn keyboards whose top row is actions, and F keys with Fn
+static void TestActionsFirst(PRemapCfgs settings) {
+    const std::vector<UINT8> row = { VIVALDI_BACK, VIVALDI_HOME, VIVALDI_FULLSCREEN, VIVALDI_OVERVIEW, VIVALDI_SNAPSHOT, VIVALDI_BRIGHTNESSDN,
+        VIVALDI_BRIGHTNESSUP, VIVALDI_DICTATE, VIVALDI_ACCESSIBILITY, VIVALDI_PLAYPAUSE, VIVALDI_MICMUTE, VIVALDI_MUTE, VIVALDI_VOLDN, VIVALDI_VOLUP };
+    const char* const actions[] = { "+e0:6a | -e0:6a", "+e0:32 | -e0:32", "+57 | -57", WIN_TAB, SNIP, "hid:02 | ", "hid:01 | ",
+        "+e0:5b +23 -e0:5b | -23", "+e0:5b +16 -e0:5b | -16", "+e0:22 | -e0:22", "+e0:1b | -e0:1b", "+e0:20 | -e0:20", "+e0:2e | -e0:2e", "+e0:30 | -e0:30" };
+    const USHORT fCodes[] = { 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40, 0x41, 0x42, 0x43, 0x44, 0x57, 0x58, 0x59, 0x5A, 0x5B };
+
+    { //Most ECs send Fn as a key
+        Board board("Actions first", KbLayoutFn, settings, row);
+        board.engine.topRowActionsFirst = TRUE;
+        for (size_t i = 0; i < row.size(); i++) {
+            board.Expect("top row key is the action", {}, E0(row[i]), actions[i]);
+            board.Expect("Fn + top row key is an F key", { FN }, E0(row[i]), PressRelease(F[i]));
+            board.Expect("Ctrl + Fn + top row key is Ctrl + F key", { CTRL, FN }, E0(row[i]), PressRelease(F[i]));
+        }
+        TestFnCommon(board);
+
+        //The rest of the Fn key stays the same
+        board.Expect("Up", {}, E0(K_UP), PressRelease("e0:48"));
+        board.Expect("Fn + Up", { FN }, E0(K_UP), PressRelease("e0:49"));
+        board.Expect("Fn + Left", { FN }, E0(K_LEFT), PressRelease("e0:47"));
+        board.Expect("Backspace", {}, BACKSPACE, PressRelease("0e"));
+        board.Expect("Fn + Backspace", { FN }, BACKSPACE, PressRelease("e0:53"));
+        board.Expect("Alt + Brightness Up", { ALT }, E0(VIVALDI_BRIGHTNESSUP), "hid:04 | ");
+        board.Expect("Shift + Overview", { SHIFT }, E0(VIVALDI_OVERVIEW), "+e0:5b +1f -e0:5b | -1f");
+        board.Expect("G + Overview", { SEARCH }, E0(VIVALDI_OVERVIEW), PressRelease("0f"));
+
+        //A key keeps its meaning until it's released
+        board.Down(FN);
+        Check(board.name, "Fn + Back", board.Down(E0(VIVALDI_BACK)), "+3b");
+        Check(board.name, "release Fn first", board.Up(FN), "");
+        Check(board.name, "F1 repeats", board.Down(E0(VIVALDI_BACK)), "+3b");
+        Check(board.name, "F1 released", board.Up(E0(VIVALDI_BACK)), "-3b");
+        Check(board.name, "Back", board.Down(E0(VIVALDI_BACK)), "+e0:6a");
+        Check(board.name, "press Fn while holding Back", board.Down(FN), "");
+        Check(board.name, "Back released", board.Up(E0(VIVALDI_BACK)), "-e0:6a");
+        Check(board.name, "Fn released", board.Up(FN), "");
+        board.CheckIdle();
+
+        board.engine.tabletMode = TRUE;
+        board.Expect("Volume Up in tablet mode", {}, E0(VIVALDI_VOLUP), PressRelease("e0:30"));
+    }
+    { //Some ECs handle Fn themselves, and send F codes with it
+        Board board("Actions first, EC handles Fn", KbLayoutFn, settings, row);
+        board.engine.topRowActionsFirst = TRUE;
+        for (size_t i = 0; i < row.size(); i++) {
+            board.Expect("top row key is the action", {}, E0(row[i]), actions[i]);
+            board.Expect("Fn + top row key is an F key", {}, Plain(fCodes[i]), PressRelease(F[i]));
+            board.Expect("also if Fn is sent too", { FN }, Plain(fCodes[i]), PressRelease(F[i]));
+        }
+        board.Expect("F15 without a top row key", {}, Plain(0x5B), PressRelease("66"));
+    }
+    { //Only for keyboards with an Fn key
+        Board board("Actions first without Fn", KbLayoutVivaldi, NULL, row);
+        board.engine.topRowActionsFirst = TRUE;
+        board.Expect("Back", {}, E0(VIVALDI_BACK), PressRelease("e0:6a"));
+        board.Expect("F1", {}, Plain(0x3B), PressRelease("e0:6a"));
+    }
+}
+
+//Keymaps with the actions in the base layer, and the F keys on the Fn layer. The top row
+//is still F keys, unless the user swaps it
+static void TestActionsFirstKeymap(PRemapCfgs settings) {
+    const UINT32 actions[] = { 158, 173, 372, 120, 99, 224, 225, 228, 248, 113, 114, 115, 590, 586 };
+    const char* const expected[] = { "+e0:6a | -e0:6a", "+e0:67 | -e0:67", "+57 | -57", WIN_TAB, SNIP, "hid:02 | ", "hid:01 | ", "hid:10 | ",
+        "+e0:1b | -e0:1b", "+e0:20 | -e0:20", "+e0:2e | -e0:2e", "+e0:30 | -e0:30", "+e0:5b +16 -e0:5b | -16", "+e0:5b +23 -e0:5b | -23" };
+    const UINT32 fn = MatrixKey(ARM_FN.row, ARM_FN.col, 464);
+    const Cell up = { 1, 7 };
+    std::vector<Cell> layerCells;
+    for (Cell c : ARM_ROW_V30) {
+        layerCells.push_back({ c.row + 8, c.col });
+    }
+
+    std::vector<UINT32> base = { MatrixKey(up.row, up.col, 103) }, layer;
+    AddRow(base, ARM_ROW_V30, actions, 14);
+    base.push_back(MatrixKey(ARM_ROW_V30[14].row, ARM_ROW_V30[14].col, 185)); //F15 has no action
+    AddRow(layer, layerCells, F_KEYCODES, 14);
+
+    for (bool layerFirst : { false, true }) {
+        for (bool physmap : { true, false }) {
+            std::vector<UINT32> keymap = base;
+            keymap.push_back(fn);
+            keymap.insert(layerFirst ? keymap.begin() : keymap.end(), layer.begin(), layer.end());
+
+            ArmBoard board(physmap ? "Actions first keymap" : "Actions first keymap, no physmap", settings, keymap,
+                physmap ? ARM_ROW_V30 : std::vector<Cell>(), KbLayoutFn);
+            for (size_t i = 0; i < 14; i++) {
+                board.Expect("top row key is an F key", {}, ARM_ROW_V30[i], PressRelease(F[i]));
+                board.Expect("Fn + top row key is the action", { ARM_FN }, ARM_ROW_V30[i], expected[i]);
+            }
+
+            board.engine.topRowActionsFirst = TRUE;
+            for (size_t i = 0; i < 14; i++) {
+                board.Expect("top row key is the action", {}, ARM_ROW_V30[i], expected[i]);
+                board.Expect("Fn + top row key is an F key", { ARM_FN }, ARM_ROW_V30[i], PressRelease(F[i]));
+            }
+            board.Expect("F15 without an action", {}, ARM_ROW_V30[14], PressRelease("66"));
+            board.Expect("Fn + F15 without an action", { ARM_FN }, ARM_ROW_V30[14], PressRelease("66"));
+            board.Expect("Fn + Up", { ARM_FN }, up, PressRelease("e0:49"));
+
+            Check(board.name, "Fn", board.Down(ARM_FN), "");
+            Check(board.name, "Fn + Back", board.Down(ARM_ROW_V30[0]), "+3b");
+            Check(board.name, "release Fn first", board.Up(ARM_FN), "");
+            Check(board.name, "F1 released", board.Up(ARM_ROW_V30[0]), "-3b");
+        }
+    }
+    {
+        std::vector<UINT32> keymap = base;
+        keymap.push_back(fn);
+        keymap.insert(keymap.end(), layer.begin(), layer.end());
+        HidBoard board("Actions first HID", settings, keymap, ARM_ROW_V30, KbLayoutFn);
+        board.engine.topRowActionsFirst = TRUE;
+        board.ExpectReports("Back", {}, ARM_ROW_V30[0], "{224} | {}");
+        board.ExpectReports("Fn + Back", { ARM_FN }, ARM_ROW_V30[0], "[00 3a] | [00]");
+        board.ExpectReports("Volume Up", {}, ARM_ROW_V30[11], "{e9} | {}");
+
+        std::vector<Cell> cells = ARM_ROW_V30;
+        cells.insert(cells.end(), { ARM_CTRL, ARM_A, ARM_FN, up });
+        TestHidRandom(board, cells);
+    }
+
+    //The same for every keymap that lists both
+    auto check = [&](const char* name, std::vector<UINT32> keymap) {
+        for (bool swapped : { false, true }) {
+            ArmBoard board(name, settings, keymap, ARM_ROW_V30, KbLayoutFn);
+            board.engine.topRowActionsFirst = swapped;
+            for (size_t i = 0; i < 14; i++) {
+                board.Expect("top row key", {}, ARM_ROW_V30[i], swapped ? expected[i] : PressRelease(F[i]));
+                board.Expect("Fn + top row key", { ARM_FN }, ARM_ROW_V30[i], swapped ? PressRelease(F[i]) : expected[i]);
+            }
+        }
+    };
+    std::vector<UINT32> keymap = base;
+    keymap.push_back(fn);
+    check("Only actions", keymap);
+    AddRow(keymap, ARM_ROW_V30, F_KEYCODES, 14);
+    check("Actions and F keys without an Fn layer", keymap);
+
+    keymap = base;
+    keymap.push_back(fn);
+    keymap.push_back(MatrixKey(up.row + 8, up.col, 59)); //Not an action
+    keymap.push_back(MatrixKey(ARM_A.row + 8, ARM_A.col, 60));
+    check("F keys on the Fn layer of other keys", keymap);
+
+    keymap = { fn };
+    AddRow(keymap, ARM_ROW_V30, F_KEYCODES, 15);
+    AddRow(keymap, layerCells, actions, 14);
+    AddRow(keymap, layerCells, F_KEYCODES, 14);
+    check("Actions and F keys on the Fn layer", keymap);
+}
+
 //Random typing: whatever was pressed, Windows must see every key released in the end
-static void TestRandom(const char* name, KB_LAYOUT layout, PRemapCfgs settings) {
+static void TestRandom(const char* name, KB_LAYOUT layout, PRemapCfgs settings, bool actionsFirst = false) {
     const std::vector<UINT8> row = { VIVALDI_BACK, VIVALDI_REFRESH, VIVALDI_FULLSCREEN, VIVALDI_OVERVIEW, VIVALDI_SNAPSHOT, VIVALDI_BRIGHTNESSDN,
         VIVALDI_BRIGHTNESSUP, VIVALDI_DICTATE, VIVALDI_ACCESSIBILITY, VIVALDI_PLAYPAUSE, VIVALDI_MICMUTE, VIVALDI_MUTE, VIVALDI_VOLDN, VIVALDI_VOLUP };
     std::vector<Key> keys = { CTRL, ALT, SHIFT, SEARCH, BACKSPACE, LETTER_A, Plain(K_RSHFT), E0(K_RCTRL), E0(K_RALT), E0(K_UP), E0(K_LEFT), E0(K_DELETE), Plain(K_LOCK) };
@@ -1056,6 +1208,7 @@ static void TestRandom(const char* name, KB_LAYOUT layout, PRemapCfgs settings) 
     int stuck = 0;
     for (int round = 0; round < 2000; round++) {
         Board board(name, layout, settings, row);
+        board.engine.topRowActionsFirst = actionsFirst;
         std::vector<Key> held;
         std::vector<Key> windows;
 
@@ -1131,6 +1284,9 @@ bool RunLayoutTests(PRemapCfgs settings, PRemapCfgs fnSettings) {
         TestReleaseAll(settings, fn);
         TestIncompleteKeymaps(settings, fn);
         TestRandom("Random typing, Fn", KbLayoutFn, fn);
+        TestActionsFirst(fn);
+        TestActionsFirstKeymap(fn);
+        TestRandom("Random typing, actions first", KbLayoutFn, fn, true);
     }
     TestFnSettingsFile();
     TestRepeat(settings);
